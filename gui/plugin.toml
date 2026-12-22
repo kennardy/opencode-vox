@@ -1,6 +1,6 @@
 id = "opencode-tinyasr"
 name = "TinyASR"
-version = "0.3.0"
+version = "1.0.0"
 contract = "1.22"
 entry = "init.ts"
 description = "Локальная диктовка в черновик сообщения на Mac."

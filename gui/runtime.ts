@@ -1,8 +1,8 @@
 import type { Runtime } from "./dictation"
 
 const asset = "opencode-tinyasr-macos-arm64"
-const url = `https://github.com/kennardy/opencode-tinyasr-plugin/releases/download/v0.3.0/${asset}`
-const digest = "5fe57d74ed5e289f3614376215ad17248fb5d16c7e5bdddd5d137d0dd7a9a2e8"
+const url = `https://github.com/kennardy/opencode-tinyasr-plugin/releases/download/v1.0.0/${asset}`
+const digest = "61ab671a801285bfefadc568428d0db51dfb7a0eb7d21e21b5ce3876f9f92b42"
 const size = 42651328
 
 export function runtime({ App, Process, Http, Toast }: WindowServices): Runtime {

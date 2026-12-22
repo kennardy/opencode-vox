@@ -9,12 +9,12 @@
 Выполни в Терминале:
 
 ```sh
-/Applications/OpenCode.app/Contents/Resources/opencode-cli plugin add 'github:kennardy/opencode-tinyasr-plugin#v0.3.0'
+/Applications/OpenCode.app/Contents/Resources/opencode-cli plugin add 'github:kennardy/opencode-tinyasr-plugin#v1.0.0'
 ```
 
-Это [штатная команда OpenCode](https://opencode.ai/docs/plugins/#manage). Путь выше запускает CLI из Desktop, даже если в `PATH` остался `opencode` версии 1. Команда устанавливает плагин глобально и закрепляет релиз `v0.3.0`. Для автоматических обновлений вместо `#v0.3.0` укажи `#main` при установке. Выбери один способ: две копии с одинаковым ID могут конфликтовать.
+Это [штатная команда OpenCode](https://opencode.ai/docs/plugins/#manage). Путь выше запускает CLI из Desktop, даже если в `PATH` остался `opencode` версии 1. Команда устанавливает плагин глобально и закрепляет релиз `v1.0.0`. Для автоматических обновлений вместо `#v1.0.0` укажи `#main` при установке. Выбери один способ: две копии с одинаковым ID могут конфликтовать.
 
-Подтверди подключение в Desktop. При первом запуске диктовки плагин загружает с [GitHub Releases](https://github.com/kennardy/opencode-tinyasr-plugin/releases/tag/v0.3.0) программу с моделями (41 МиБ). Дождись надписи **Запись**, затем говори. Сборка на твоём Mac и API-ключи не нужны.
+Подтверди подключение в Desktop. При первом запуске диктовки плагин загружает с [GitHub Releases](https://github.com/kennardy/opencode-tinyasr-plugin/releases/tag/v1.0.0) программу с моделями (41 МиБ). Дождись надписи **Запись**, затем говори. Сборка на твоём Mac и API-ключи не нужны.
 
 - `network` нужен для загрузки программы. До запуска плагин сверяет SHA-256 с [контрольной суммой в исходниках](gui/runtime.ts). Если файл уже проверен и соответствует версии, диктовка работает без сети.
 - `process` нужен для проверки архитектуры Mac, контрольной суммы и запуска распознавателя. Файл хранится в каталоге данных плагина (`App.PluginDataDir()`). У сборки локальная подпись ad hoc, без нотариального заверения Apple.
@@ -23,7 +23,7 @@
 Чтобы удалить подключение, выполни `plugin remove` с тем же идентификатором:
 
 ```sh
-/Applications/OpenCode.app/Contents/Resources/opencode-cli plugin remove 'github:kennardy/opencode-tinyasr-plugin#v0.3.0'
+/Applications/OpenCode.app/Contents/Resources/opencode-cli plugin remove 'github:kennardy/opencode-tinyasr-plugin#v1.0.0'
 ```
 
 ## Диктовка
@@ -67,7 +67,7 @@
 
 ## Сборка из исходников вместо установки из GitHub
 
-К релизу приложен `opencode-tinyasr-0.3.0-source.tar.gz` с исходниками, зависимостями и моделями. В распакованном каталоге для сборки распознавателя без сети выполни `cargo build --release --locked --offline`. Для релизной сборки использовался `RUSTFLAGS="--remap-path-prefix=$HOME=/build"`. Контрольная сумма зависит от компилятора, путей и SDK.
+К релизу приложен `opencode-tinyasr-1.0.0-source.tar.gz` с исходниками, зависимостями и моделями. В распакованном каталоге для сборки распознавателя без сети выполни `cargo build --release --locked --offline`. Для релизной сборки использовался `RUSTFLAGS="--remap-path-prefix=$HOME=/build"`. Контрольная сумма зависит от компилятора, путей и SDK.
 
 Нужны Python 3.10+, curl, Xcode Command Line Tools и Rust 1.87+ (проверено на 1.91.1). Из каталога проекта:
 
