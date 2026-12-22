@@ -73,7 +73,7 @@ async function recognize(service: ProcessService, take: Take, bytes: Uint8Array)
     const exit = await worker.WaitAsync()
     if (exit.timedOut) throw new Error("Превышено время распознавания.")
     if (exit.code !== 0 || exit.killed || exit.error) {
-      throw new Error(exit.error || `TinyASR завершился с ошибкой (код ${exit.code ?? "неизвестен"}).`)
+      throw new Error(exit.error || `Распознаватель завершился с ошибкой (код ${exit.code ?? "неизвестен"}).`)
     }
     return lines.join("\n").trim()
   } finally {
@@ -185,12 +185,12 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
       const exit = await worker.WaitAsync()
       if (!valid(take)) return
       if (exit.code !== 0 || exit.killed || exit.error || final === undefined) {
-        throw new Error(exit.error || failure || "Нет ответа от микрофона. В настройках TinyASR можно выбрать обычный режим.")
+        throw new Error(exit.error || failure || "Нет ответа от микрофона. В настройках OpenCode Vox можно выбрать обычный режим.")
       }
       Composer.ClearGhostText()
       deliver(final)
     } catch (error) {
-      if (current === take) Toast.Error("TinyASR", error instanceof Error ? error.message : "Ошибка живой диктовки.")
+      if (current === take) Toast.Error("OpenCode Vox", error instanceof Error ? error.message : "Ошибка живой диктовки.")
     } finally {
       stream?.Disconnect()
       if (current === take) cancel()
@@ -208,14 +208,14 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
     } catch {
       if (current !== take) return
       cancel()
-      Toast.Error("TinyASR", "Не удалось завершить запись. Микрофон отключён.")
+      Toast.Error("OpenCode Vox", "Не удалось завершить запись. Микрофон отключён.")
       return
     }
     if (current === take) {
       take.timer = setTimeout(() => {
         if (current !== take) return
         cancel()
-        Toast.Error("TinyASR", "Истекло время ожидания распознавания.")
+        Toast.Error("OpenCode Vox", "Истекло время ожидания распознавания.")
       }, 180000)
     }
   }
@@ -232,7 +232,7 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
       } catch (error) {
         if (current !== take) return
         cancel()
-        Toast.Error("TinyASR", error instanceof Error ? error.message : "Не удалось подготовить распознаватель.")
+        Toast.Error("OpenCode Vox", error instanceof Error ? error.message : "Не удалось подготовить распознаватель.")
         return
       }
       if (!valid(take)) return
@@ -275,7 +275,7 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
       if (!valid(take)) return
       deliver(text)
     } catch (error) {
-      if (current === take) Toast.Error("TinyASR", error instanceof Error ? error.message : "Не удалось обработать запись.")
+      if (current === take) Toast.Error("OpenCode Vox", error instanceof Error ? error.message : "Не удалось обработать запись.")
     } finally {
       if (current === take) cancel()
     }

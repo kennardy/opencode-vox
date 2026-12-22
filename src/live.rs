@@ -74,7 +74,7 @@ fn microphone(
         0 => (),
         1 => {
             return Err(
-                "Разреши доступ к микрофону в настройках macOS или выбери обычный режим TinyASR.",
+                "Разреши доступ к микрофону в настройках macOS или выбери обычный режим OpenCode Vox.",
             );
         }
         _ => return Err("Системный микрофон недоступен. Проверь устройство ввода."),
@@ -93,7 +93,7 @@ fn microphone(
         // mic_read копирует не более capacity байт и не сохраняет указатель.
         let count = unsafe { mic_read(buffer.as_mut_ptr(), buffer.len()) };
         if count < 0 {
-            return Err("Микрофон не выдал моно PCM16 16 кГц. Выбери обычный режим TinyASR.");
+            return Err("Микрофон не выдал моно PCM16 16 кГц. Выбери обычный режим OpenCode Vox.");
         }
         if count > 0 {
             heard = Instant::now();

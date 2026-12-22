@@ -1,8 +1,8 @@
 import type { Runtime } from "./dictation"
 
 const asset = "opencode-tinyasr-macos-arm64"
-const url = `https://github.com/kennardy/opencode-tinyasr-plugin/releases/download/v1.0.0/${asset}`
-const digest = "61ab671a801285bfefadc568428d0db51dfb7a0eb7d21e21b5ce3876f9f92b42"
+const url = `https://github.com/kennardy/opencode-vox/releases/download/v1.0.1/${asset}`
+const digest = "ae3c338b8ad935f3bf9752dc355040aace67cad528ec95f17f91e577bc2f33cc"
 const size = 42651328
 
 export function runtime({ App, Process, Http, Toast }: WindowServices): Runtime {
@@ -21,10 +21,10 @@ export function runtime({ App, Process, Http, Toast }: WindowServices): Runtime 
       program: "/usr/sbin/sysctl", args: ["-n", "hw.optional.arm64"], timeout: 5,
     })
     if (!arch.ok || arch.stdout.trim() !== "1") {
-      throw new Error("Для TinyASR нужен Mac с Apple Silicon и разрешение process.")
+      throw new Error("Для OpenCode Vox нужен Mac с Apple Silicon и разрешение process.")
     }
     if (!(await verified())) {
-      Toast.Info("TinyASR", "Загружаю распознаватель с GitHub (41 МиБ). Дождись надписи «Запись».")
+      Toast.Info("OpenCode Vox", "Загружаю распознаватель с GitHub (41 МиБ). Дождись надписи «Запись».")
       const fetch = (url: string) => Http.FetchAsync({ url, responseType: "bytes", timeout: 180 })
       let result = await fetch(url)
       const location = result.headers?.location
@@ -32,18 +32,18 @@ export function runtime({ App, Process, Http, Toast }: WindowServices): Runtime 
         result = await fetch(location)
       }
       if (!result.ok || result.bytes?.length !== size) {
-        throw new Error("Не удалось скачать TinyASR. Проверь доступ к GitHub и разрешение network, затем повтори.")
+        throw new Error("Не удалось скачать распознаватель. Проверь доступ к GitHub и разрешение network, затем повтори.")
       }
       // Один файл на все версии: две копии не помещаются в квоту Desktop (64 МиБ).
       const written = await App.WriteDataFileAsync(asset, result.bytes)
-      if (!written.ok) throw new Error("Не удалось сохранить TinyASR в каталоге данных плагина.")
+      if (!written.ok) throw new Error("Не удалось сохранить распознаватель в каталоге данных плагина.")
       if (!(await verified())) {
         await App.DeleteDataFileAsync(asset)
-        throw new Error("SHA-256 TinyASR не совпала. Запуск заблокирован. Повтори загрузку.")
+        throw new Error("Контрольная сумма SHA-256 не совпала. Запуск заблокирован. Повтори загрузку.")
       }
     }
     const mode = await Process.RunAsync({ program: "/bin/chmod", args: ["700", program], timeout: 5 })
-    if (!mode.ok) throw new Error("Не удалось разрешить запуск TinyASR.")
+    if (!mode.ok) throw new Error("Не удалось разрешить запуск распознавателя.")
   }
 
   return {

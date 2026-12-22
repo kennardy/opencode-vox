@@ -22,13 +22,13 @@ export default plugin.defineWindow(ctx => {
   const binding = () => Commands.Keybind(`${ctx.id}.toggle`) || ""
 
   ctx.AddCommand({
-    id: "toggle", title: "TinyASR: начать или завершить диктовку",
+    id: "toggle", title: "OpenCode Vox: начать или завершить диктовку",
     section: "prompt", bind: "mod+shift+m", editable: true,
     enabled: () => Composer.Active(),
     run: speech.toggle,
   })
   ctx.AddCommand({
-    id: "cancel", title: "TinyASR: отменить диктовку",
+    id: "cancel", title: "OpenCode Vox: отменить диктовку",
     section: "prompt", bind: "escape", editable: true,
     enabled: () => speech.status().state !== "idle",
     run: speech.cancel,
@@ -79,7 +79,7 @@ export default plugin.defineWindow(ctx => {
     if (!editor.Focused() && value !== editor.Text()) editor.SetText(value)
   })
   ctx.AddSettingsPage({
-    id: "tinyasr", title: "TinyASR", icon: microphone,
+    id: "tinyasr", title: "OpenCode Vox", icon: microphone,
     description: "Распознавание на этом Mac. Текст остаётся в черновике до отправки.",
     render() {
       const entries = editor.Text().split("\n").map(line => line.trim()).filter(Boolean)
@@ -107,7 +107,7 @@ export default plugin.defineWindow(ctx => {
           })),
           ui.settingsRow({
             id: "keybind", title: "Начать или завершить запись",
-            description: "Изменить сочетание можно в настройках клавиш по запросу TinyASR.",
+            description: "Изменить сочетание можно в настройках клавиш по запросу OpenCode Vox.",
           }, ui.text(binding() || "Не назначено")),
         ]),
         ui.text("Словарь терминов", { color: "text-strong" }),
