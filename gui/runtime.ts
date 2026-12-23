@@ -1,8 +1,8 @@
 import type { Runtime } from "./dictation"
 
 const asset = "opencode-tinyasr-macos-arm64"
-const url = `https://github.com/kennardy/opencode-vox/releases/download/v1.0.1/${asset}`
-const digest = "ae3c338b8ad935f3bf9752dc355040aace67cad528ec95f17f91e577bc2f33cc"
+const url = `https://github.com/kennardy/opencode-vox/releases/download/v1.2.0/${asset}`
+const digest = "f23f1308b3bc7a3bcf2b882073648282f1ae0a51782008ad5734e5ae36c99850"
 const size = 42651328
 
 export function runtime({ App, Process, Http, Toast }: WindowServices): Runtime {
@@ -48,6 +48,7 @@ export function runtime({ App, Process, Http, Toast }: WindowServices): Runtime 
 
   return {
     program,
+    termLimit: 64,
     prepare() {
       if (!pending) pending = prepare().finally(() => { pending = undefined })
       return pending

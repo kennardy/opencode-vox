@@ -1,6 +1,6 @@
 {
   "name": "opencode-tinyasr",
-  "version": "1.0.1",
+  "version": "1.2.0",
   "description": "OpenCode Vox — локальный голосовой ввод и живая расшифровка в OpenCode Desktop на Mac с Apple Silicon",
   "type": "module",
   "license": "GPL-3.0-or-later",

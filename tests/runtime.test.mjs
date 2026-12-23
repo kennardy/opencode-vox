@@ -65,7 +65,10 @@ test("релиз загружается один раз, запускается 
     await Promise.all([model.prepare(), model.prepare()])
     await model.prepare()
     assert.equal(count, 1)
-    const child = execute(model.program, ["ru", "4", "--replay"])
+    const terms = Array.from({ length: 64 }, (_, i) => `VoxTerm${i}`).join("\n")
+    const child = execute(model.program, ["ru", "4", "--replay"], {
+      env: { ...process.env, TINYASR_TERMS: terms },
+    })
     child.child.stdin.end(Buffer.alloc(32000))
     assert.match((await child).stdout, /processing:\nfinal:\n$/)
   })

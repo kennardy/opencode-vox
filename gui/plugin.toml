@@ -1,11 +1,11 @@
 id = "opencode-tinyasr"
 name = "OpenCode Vox"
-version = "1.0.1"
+version = "1.2.0"
 contract = "1.22"
 entry = "init.ts"
-description = "Локальная диктовка в черновик сообщения на Mac."
+description = "Локальная диктовка на Mac. Добавляет текст в черновик или отправляет его в чат."
 os = ["macos"]
-capabilities = ["microphone", "process", "network"]
+capabilities = ["microphone", "process", "network", "server-write"]
 
 [[stores]]
 name = "language"

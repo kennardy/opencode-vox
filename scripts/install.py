@@ -41,7 +41,7 @@ def install():
         shutil.copytree(ROOT / "gui", staged)
         # При локальной сборке загрузчик релиза и доступ к сети не нужны.
         (staged / "runtime.ts").write_text(
-            'export function runtime() { return { program: ' + json.dumps(str(BINARY)) + ' } }\n'
+            'export function runtime() { return { termLimit: 64, program: ' + json.dumps(str(BINARY)) + ' } }\n'
         )
         manifest = staged / "plugin.toml"
         manifest.write_text(manifest.read_text().replace(', "network"', ''))

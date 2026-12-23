@@ -1,11 +1,20 @@
 export type Preferences = { language: string; terms: string; live: boolean }
-export type Phase = "idle" | "starting" | "recording" | "processing"
-export type Runtime = { program: string; prepare?: () => Promise<void> }
+export type Phase = "idle" | "starting" | "recording" | "processing" | "sending"
+export type Runtime = { program: string; termLimit: number; prepare?: () => Promise<void> }
+
+type SendRequest = {
+  draft: string
+  delivery: ComposerDelivery | null
+  agent: string | null
+  model: ComposerModel | null
+}
 
 type Take = {
   program: string
   destination: string
   settings: Preferences
+  preview: string
+  send?: SendRequest
   capture?: AudioCaptureHandle
   worker?: ProcessHandle
   stopFile?: string
@@ -13,19 +22,17 @@ type Take = {
   meter?: Connection
 }
 
-// Никогда не замещаем выделенный текст: диктовка добавляется после него.
-function insert(composer: ComposerService, text: string) {
-  const { start, stop } = composer.Selection()
-  const caret = Math.max(start, stop)
+function suffix(draft: string, text: string) {
+  return draft && !/[\s([{«“]$/.test(draft) && !/^[.,!?:;)\]}»”]/.test(text) ? " " + text : text
+}
+
+// SetSelection и InsertText выполняются Desktop в порядке вызова.
+function append(composer: ComposerService, text: string) {
   const draft = composer.Text()
-  if (composer.Composing() || (start !== stop && !composer.SetSelection(caret, caret))) {
+  if (composer.Composing() || !composer.SetSelection(draft.length, draft.length)) {
     throw new Error("Не удалось поставить курсор. Заверши редактирование и повтори диктовку.")
   }
-  const before = draft.slice(0, caret)
-  const after = draft.slice(caret)
-  const prefix = before && !/[\s([{«“]$/.test(before) ? " " : ""
-  const suffix = after && !/^[\s.,!?:;)\]}»”]/.test(after) ? " " : ""
-  composer.InsertText(prefix + text + suffix)
+  composer.InsertText(suffix(draft, text))
   composer.Focus()
   composer.RevealCaret()
 }
@@ -65,9 +72,9 @@ async function recognize(service: ProcessService, take: Take, bytes: Uint8Array)
     encoding: "utf8",
   })
   take.worker = worker
-  const lines: string[] = []
-  const stream = worker.Output.Connect((source, line) => {
-    if (source === "stdout") lines.push(line.replace(/\r?\n$/, ""))
+  const chunks: string[] = []
+  const stream = worker.Output.Connect((source, chunk) => {
+    if (source === "stdout") chunks.push(chunk)
   })
   try {
     const exit = await worker.WaitAsync()
@@ -75,7 +82,7 @@ async function recognize(service: ProcessService, take: Take, bytes: Uint8Array)
     if (exit.code !== 0 || exit.killed || exit.error) {
       throw new Error(exit.error || `Распознаватель завершился с ошибкой (код ${exit.code ?? "неизвестен"}).`)
     }
-    return lines.join("\n").trim()
+    return chunks.join("").trim()
   } finally {
     stream.Disconnect()
     if (worker.Running()) worker.Kill()
@@ -85,7 +92,7 @@ async function recognize(service: ProcessService, take: Take, bytes: Uint8Array)
 
 export function dictation(ctx: WindowContext, preferences: () => Preferences, runtime: Runtime,
   onState?: (state: Phase) => void) {
-  const { Audio, App, Composer, Tabs, Sessions, Process, Toast, System } = ctx.services
+  const { Audio, App, Composer, Tabs, Sessions, Process, Toast, System, Server } = ctx.services
   const changed = ctx.CreateSignal()
   let current: Take | undefined
   let state: Phase = "idle"
@@ -117,7 +124,6 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
     if (!take) return false
     current = undefined
     releaseMeter(take)
-    if (take.settings.live) Composer.ClearGhostText()
     take.capture?.Cancel()
     if (take.worker?.Running()) take.worker.Kill()
     update("idle")
@@ -136,9 +142,80 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
     changed.Fire()
   }
 
-  function deliver(text: string) {
-    if (text) insert(Composer, text)
-    else Toast.Info("Речь не обнаружена", "Проверь уровень микрофона и попробуй ещё раз.")
+  function ready() {
+    Composer.Focus()
+    update("recording")
+    App.Announce("Запись началась")
+  }
+
+  function unchanged(request: SendRequest) {
+    const model = Composer.Model()
+    return request.draft === Composer.Text() && !Composer.Composing() && !Composer.Picker() &&
+      request.delivery === Composer.Delivery() && request.agent === Composer.Agent() &&
+      model?.providerId === request.model?.providerId && model?.modelId === request.model?.modelId &&
+      model?.variant === request.model?.variant
+  }
+
+  async function deliver(take: Take, text: string) {
+    if (!text) {
+      Toast.Info("Речь не обнаружена", "Проверь уровень микрофона и попробуй ещё раз.")
+      return
+    }
+    const request = take.send
+    if (!request) return append(Composer, text)
+    const session = Sessions.Routed()
+    const tab = Tabs.List().find(t => t.active)
+    const directory = Composer.Directory()
+    const server = session?.serverId ?? tab?.server
+    const { draft, delivery, agent, model } = request
+    function keep(reason: string) {
+      if (!valid(take)) return
+      append(Composer, text)
+      Toast.Info("Текст добавлен в черновик", reason)
+    }
+    if (!delivery || !unchanged(request)) return keep("Черновик или режим изменился. Проверь текст перед отправкой.")
+    if (!server || !directory || !Server.IsLive() || !Server.CanWrite() || (!session && tab?.kind !== "draft")) {
+      return keep("Отправка сейчас недоступна. Используй стрелку OpenCode.")
+    }
+    // Прямой prompt использует настройки сессии. Не меняем их за спиной пользователя.
+    if (session && ((agent && session.agent && agent !== session.agent) ||
+      (model && session.modelId && (model.modelId !== session.modelId ||
+        model.providerId !== session.providerId || (session.variant && model.variant !== session.variant))))) {
+      return append(Composer, text)
+    }
+    if (draft.includes("\uFFFC")) return keep("Для встроенных вложений используй стрелку OpenCode.")
+    releaseMeter(take)
+    const options = { server, directory, timeout: 30 }
+    let sessionID = session?.id
+    try {
+      if (!sessionID) {
+        const created = await Server.RequestAsync<{ data: { id: string } }>("POST", "/api/session", {
+          location: { directory },
+          ...(agent ? { agent } : {}),
+          ...(model ? { model: { providerID: model.providerId, id: model.modelId, ...(model.variant ? { variant: model.variant } : {}) } } : {}),
+        }, options)
+        if (!valid(take)) return
+        if (!created.ok || !created.json?.data?.id) return keep("Не удалось создать чат.")
+        if (!unchanged(request)) return keep("Черновик изменился. Проверь текст перед отправкой.")
+        sessionID = created.json.data.id
+      }
+      const id = "msg_" + System.RandomId()
+      update("sending")
+      const result = await Server.RequestAsync<{ data: { id: string; sessionID: string } }>(
+        "POST", `/api/session/${Server.EncodeUri(sessionID)}/prompt`, {
+          id, text: draft + suffix(draft, text), ...(delivery === "send" ? {} : { delivery }),
+        }, options)
+      if (!valid(take)) return
+      if (!result.ok || result.json?.data?.id !== id || result.json.data.sessionID !== sessionID) {
+        return keep("Нет подтверждения отправки. Проверь чат перед повтором.")
+      }
+    } catch {
+      return keep("Нет подтверждения отправки. Проверь чат перед повтором.")
+    }
+    // Ответ может прийти уже после следующей правки или перехода на другую вкладку.
+    if (draft && Composer.Text() === draft && !Composer.Composing()) Composer.SetText("")
+    if (!session) Tabs.Open({ server, directory, sessionId: sessionID, focus: true })
+    else Composer.Focus()
   }
 
   async function live(take: Take) {
@@ -156,39 +233,43 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
         encoding: "utf8",
       })
       take.worker = worker
-      stream = worker.Output.Connect((source, line) => {
+      function receive(data: string) {
         if (current !== take) return
-        const data = line.replace(/\r?\n$/, "")
-        if (source === "stderr") {
-          if (data && !data.includes("AVCapture")) failure = data.slice(0, 250)
-          return
-        }
         if (data.startsWith("level:")) {
           showLevel(Number(data.slice(6)) || 0)
           return
         }
         if (!valid(take)) return
         if (data === "ready:") {
-          Composer.Focus()
-          update("recording")
-          App.Announce("Запись началась")
+          ready()
         } else if (data === "processing:") {
           update("processing")
         } else if (data.startsWith("preview:")) {
-          const text = data.slice(8).replace(/\u2028/g, "\n")
-          if (text) Composer.SetGhostText(text, { kind: "hint" })
-          else Composer.ClearGhostText()
+          take.preview = data.slice(8).replace(/\u2028/g, "\n")
+          changed.Fire()
         } else if (data.startsWith("final:")) {
           final = data.slice(6).replace(/\u2028/g, "\n").trim()
         }
+      }
+      // Output передаёт произвольные фрагменты stdout, включая части одной
+      // длинной строки и несколько полных обновлений за одно событие.
+      let tail = ""
+      stream = worker.Output.Connect((source, chunk) => {
+        if (source === "stderr") {
+          if (chunk && !chunk.includes("AVCapture")) failure = chunk.trim().slice(0, 250)
+          return
+        }
+        const lines = (tail + chunk).split("\n")
+        tail = lines.pop() ?? ""
+        for (const line of lines) receive(line.replace(/\r$/, ""))
       })
       const exit = await worker.WaitAsync()
       if (!valid(take)) return
+      if (tail) receive(tail)
       if (exit.code !== 0 || exit.killed || exit.error || final === undefined) {
         throw new Error(exit.error || failure || "Нет ответа от микрофона. В настройках OpenCode Vox можно выбрать обычный режим.")
       }
-      Composer.ClearGhostText()
-      deliver(final)
+      await deliver(take, final)
     } catch (error) {
       if (current === take) Toast.Error("OpenCode Vox", error instanceof Error ? error.message : "Ошибка живой диктовки.")
     } finally {
@@ -223,7 +304,7 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
   async function start() {
     const target = destination()
     if (!target || current) return
-    const take: Take = { destination: target, settings: preferences(), program: runtime.program }
+    const take: Take = { destination: target, settings: preferences(), program: runtime.program, preview: "" }
     current = take
     update("starting")
     if (runtime.prepare) {
@@ -254,8 +335,7 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
       })
       // Останавливаем чуть раньше лимита хоста, чтобы получить весь буфер.
       take.timer = setTimeout(() => { if (current === take) void stop(take) }, 599000)
-      update("recording")
-      App.Announce("Запись началась")
+      ready()
     } catch {
       if (current !== take) return
       cancel()
@@ -273,7 +353,7 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
       if (!valid(take)) return
       const text = bytes.length ? await recognize(Process, take, bytes) : ""
       if (!valid(take)) return
-      deliver(text)
+      await deliver(take, text)
     } catch (error) {
       if (current === take) Toast.Error("OpenCode Vox", error instanceof Error ? error.message : "Не удалось обработать запись.")
     } finally {
@@ -281,9 +361,15 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
     }
   }
 
-  function toggle() {
-    if (!current) return start()
-    if (state === "recording") return current.settings.live ? finishLive(current) : stop(current)
+  function finish(send: boolean) {
+    const take = current
+    if (!take || state !== "recording" || !valid(take)) return
+    if (send) {
+      take.send = {
+        draft: Composer.Text(), delivery: Composer.Delivery(), agent: Composer.Agent(), model: Composer.Model(),
+      }
+    }
+    return take.settings.live ? finishLive(take) : stop(take)
   }
 
   function checkRoute() {
@@ -295,10 +381,13 @@ export function dictation(ctx: WindowContext, preferences: () => Preferences, ru
   Composer.Submitted.Connect(cancel)
   ctx.Disposing.Connect(cancel)
   return {
-    toggle, cancel,
+    toggle: () => current ? finish(false) : start(),
+    send: () => finish(true),
+    insert: () => finish(false),
+    cancel: () => state !== "sending" && cancel(),
     status() {
       changed.Version()
-      return { state, level }
+      return { state, level, preview: current?.preview ?? "", sending: !!current?.send }
     },
   }
 }

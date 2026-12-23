@@ -81,8 +81,9 @@ fn run() -> Result<(), &'static str> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .collect();
-    if terms.len() > 32 || terms.iter().any(|term| term.chars().count() > 64) {
-        return Err("Словарь: до 32 терминов по 64 символа");
+    // ContextGraph::from_phrases обрабатывает MAX_PHRASES * 2 явных подсказок.
+    if terms.len() > 64 || terms.iter().any(|term| term.chars().count() > 64) {
+        return Err("Словарь: до 64 терминов по 64 символа");
     }
     let models = load()?;
     if matches!(args.get(2).map(String::as_str), Some("--live" | "--replay")) {
